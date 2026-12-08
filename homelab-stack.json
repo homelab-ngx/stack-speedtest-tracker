@@ -1,0 +1,75 @@
+{
+  "$schema": "https://homelab-ngx.com/schema/stack-1.json",
+  "version": "1.1",
+  "name": "speedtest-tracker",
+  "description": "Speedtest Tracker internet speed and uptime monitor.",
+  "nixpkgs": "nixos-unstable",
+  "services": [
+    {
+      "unit": "phpfpm-speedtest-tracker.service",
+      "label": "Speedtest Tracker",
+      "description": "Self-hosted internet performance tracking application that runs speedtests using Ookla's Speedtest service.",
+      "upstream": "https://speedtest-tracker.dev",
+      "icon": "speedtest-tracker",
+      "package": "speedtest-tracker",
+      "with": ["speedtest-tracker-queue-worker.service", "speedtest-tracker-scheduler.timer"]
+    },
+    { "unit": "nginx.service", "label": "nginx", "upstream": "https://nginx.org" }
+  ],
+  "grants": {
+    "routes": [{ "host": "speedtest", "port": 8080, "reason": "Speedtest Tracker web interface and API." }]
+  },
+  "variables": [
+    {
+      "name": "SPEEDTEST_SCHEDULE",
+      "kind": "env",
+      "description": "Cron expression for scheduled speed tests in the host's time zone, such as 0 */6 * * *. Unset, scheduled tests are off."
+    },
+    {
+      "name": "SPEEDTEST_SERVERS",
+      "kind": "env",
+      "description": "Comma-separated Ookla server IDs to test against. Unset, Ookla picks a nearby server."
+    },
+    {
+      "name": "PRUNE_RESULTS_OLDER_THAN",
+      "kind": "env",
+      "type": "number",
+      "description": "Delete results older than this many days. Unset or 0 keeps all results."
+    },
+    {
+      "name": "PUBLIC_DASHBOARD",
+      "kind": "env",
+      "type": "boolean",
+      "description": "Set to true to let visitors view the dashboard without signing in. Defaults to false."
+    },
+    {
+      "name": "ADMIN_EMAIL",
+      "kind": "env",
+      "description": "Email address for the initial admin account (defaults to admin@example.com). Read only on the first start."
+    },
+    {
+      "name": "ADMIN_PASSWORD",
+      "kind": "secret",
+      "description": "Password for the initial admin account. Unset, the stack makes a random one at the first start and writes it to /var/lib/speedtest-tracker/first-admin-password."
+    }
+  ],
+  "backup": {
+    "prepare": "speedtest-tracker-dump.service",
+    "folders": [
+      { "label": "Database copy", "path": "/var/backup/speedtest-tracker" },
+      {
+        "label": "Speedtest Tracker data",
+        "path": "/var/lib/speedtest-tracker",
+        "exclude": [
+          { "pattern": "/storage/database/database.sqlite*", "reason": "The live database. The database copy covers it." },
+          { "pattern": "/storage/framework/**", "reason": "Sessions, caches and compiled views it makes again." },
+          { "pattern": "/storage/logs/**", "reason": "Logs; Speedtest Tracker logs to the journal." },
+          { "pattern": "/cache/**", "reason": "Laravel's caches, made again at start." },
+          { "pattern": "/.config/**", "reason": "Ookla CLI state, made again on the next run." },
+          { "pattern": "/first-admin-password", "reason": "Initial password file, removed after you change the password." }
+        ]
+      }
+    ]
+  },
+  "health": { "http": { "port": 8080, "path": "/api/healthcheck" } }
+}
