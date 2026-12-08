@@ -24,7 +24,7 @@ let
   firstAdminPasswordFile = "${dataDir}/first-admin-password";
   tz = config.time.timeZone or "UTC";
 
-  # Runs as root ("+") before each start of phpfpm-speedtest-tracker:
+  # Runs as root in speedtest-tracker-setup.service before phpfpm-speedtest-tracker:
   # creates state directories, generates APP_KEY on first start, writes the
   # runtime environment file, initializes and migrates the SQLite database
   # (creating the initial admin account on first boot), and warms Laravel's
@@ -247,15 +247,28 @@ in
     };
   };
 
+  systemd.services.speedtest-tracker-setup = {
+    description = "Prepare Speedtest Tracker state, environment and database";
+    wants = [ "network-online.target" ];
+    after = [ "network-online.target" ];
+    before = [ "phpfpm-speedtest-tracker.service" ];
+    requiredBy = [ "phpfpm-speedtest-tracker.service" ];
+    partOf = [ "phpfpm-speedtest-tracker.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = setup;
+    };
+  };
+
   systemd.services.phpfpm-speedtest-tracker = {
+    requires = [ "speedtest-tracker-setup.service" ];
+    after = [ "speedtest-tracker-setup.service" ];
     wants = [
-      "network-online.target"
       "speedtest-tracker-queue-worker.service"
       "speedtest-tracker-scheduler.timer"
     ];
-    after = [ "network-online.target" ];
     serviceConfig = {
-      ExecStartPre = [ "+${setup}" ];
       EnvironmentFile = envFile;
     };
   };
